@@ -20,8 +20,8 @@ import androidx.fragment.app.Fragment
 import com.aistudy.aistudy.answer.AnswerActivity
 import com.aistudy.aistudy.ask.AskFragment
 import com.aistudy.aistudy.auth.LoginActivity
+import com.aistudy.aistudy.auth.restoreSessionProfile
 import com.aistudy.aistudy.database.AppDatabase
-import com.aistudy.aistudy.database.ProfileDefaults
 import com.aistudy.aistudy.history.HistoryFragment
 import com.aistudy.aistudy.home.HomeFragment
 import com.aistudy.aistudy.navigation.CurvedAnimatedBottomNav
@@ -58,14 +58,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val userId = getSharedPreferences(LoginActivity.PREFS_AUTH, MODE_PRIVATE)
-            .getLong(LoginActivity.KEY_USER_ID, -1L)
-        val database = try {
-            if (userId == -1L) null else AppDatabase.getInstance(this).also { it.openHelper.writableDatabase }
-        } catch (error: RuntimeException) {
+        val profile = try {
+            restoreSessionProfile(this)
+        } catch (error: Exception) {
             // Restored study fragments can query Room during startup.
             super.onCreate(null)
-            Log.e("MainActivity", "Could not open the study database", error)
+            Log.e("MainActivity", "Could not load the session profile (${error.javaClass.simpleName})")
             startupErrorDialog = MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.startup_database_error_title)
                 .setMessage(R.string.startup_database_error_message)
@@ -75,23 +73,18 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        if (profile == null || !profile.onboarded) {
+            super.onCreate(null)
+            val destination = if (profile == null) LoginActivity::class.java else OnboardingActivity::class.java
+            startActivity(Intent(this, destination).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            })
+            finish()
+            return
+        }
+
         super.onCreate(savedInstanceState)
-        if (database == null) {
-            startActivity(Intent(this, LoginActivity::class.java))
-            finish()
-            return
-        }
-
-        val profileDao = database.profileDao()
-        ProfileDefaults.ensureExists(profileDao, userId)
-        val profile = profileDao.getByUserId(userId)
-        if (profile != null && !profile.onboarded) {
-            startActivity(Intent(this, OnboardingActivity::class.java))
-            finish()
-            return
-        }
-
-        FriendSeeder.ensureSeeded(database.friendDao(), userId)
+        FriendSeeder.ensureSeeded(AppDatabase.getInstance(this).friendDao(), profile.userId)
 
         enableEdgeToEdge()
         setContentView(R.layout.activity_main)
@@ -101,15 +94,14 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-        if (profile != null) {
-            findViewById<View>(R.id.main).setBackgroundResource(
-                UnlockCatalog.backgroundColorRes(UnlockCatalog.normalizeThemeId(profile.themeId))
-            )
-        }
+        findViewById<View>(R.id.main).setBackgroundResource(
+            UnlockCatalog.backgroundColorRes(UnlockCatalog.normalizeThemeId(profile.themeId))
+        )
 
         bottomNav = findViewById(R.id.bottom_nav)
-        savedInstanceState?.let {
-            bottomNav.selectedItemId = it.getInt(STATE_SELECTED_TAB, R.id.nav_home)
+        if (savedInstanceState != null) {
+            // FragmentManager restores the screen. Select its tab before navigation callbacks are attached.
+            bottomNav.selectedItemId = savedInstanceState.getInt(STATE_SELECTED_TAB, R.id.nav_home)
         }
         bottomNav.setOnItemSelectedListener { item ->
             val fragment: Fragment = when (item.itemId) {

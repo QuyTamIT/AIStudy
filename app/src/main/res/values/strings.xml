@@ -23,10 +23,6 @@
     <string name="ask_send">Get an answer</string>
     <string name="ask_sending">Thinking…</string>
     <string name="ask_suggestions_title">Suggested questions</string>
-    <string name="ask_suggestion_1">Solve the equation x² − 5x + 6 = 0.</string>
-    <string name="ask_suggestion_2">Why does Earth have four seasons?</string>
-    <string name="ask_suggestion_3">Explain Python for loops with an example.</string>
-    <string name="ask_suggestion_4">When do I use the present perfect tense in English?</string>
     <string name="ask_error_empty">Enter a question first.</string>
     <string name="ask_error_key_missing">The AI service is not configured. Try again later.</string>
     <string name="ask_error_key_invalid">AI authentication failed: The API key is invalid or has expired.</string>

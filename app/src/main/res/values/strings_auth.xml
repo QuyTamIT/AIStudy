@@ -29,4 +29,5 @@
     <string name="auth_error_invalid_credentials">Incorrect email or password.</string>
     <string name="auth_error_unknown">Something went wrong. Please try again later.</string>
     <string name="auth_success_register">Account created successfully!</string>
+    <string name="auth_login_after_register">Log in with your new account.</string>
 </resources>
