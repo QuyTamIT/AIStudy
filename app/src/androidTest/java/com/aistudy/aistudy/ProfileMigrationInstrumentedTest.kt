@@ -33,6 +33,9 @@ class ProfileMigrationInstrumentedTest {
     @Test fun migratesV6() = verifyUpgrade(6)
     @Test fun migratesV7() = verifyUpgrade(7)
     @Test fun migratesV8() = verifyUpgrade(8)
+    @Test fun migratesReviewV9() = verifyUpgrade(9)
+    @Test fun migratesGameV9() = verifyUpgrade(9, hasGameResults = true)
+    @Test fun migratesGameV10() = verifyUpgrade(10, hasGameResults = true)
 
     @Test fun unsupportedVersionFailsWithoutDeletingAccount() = verifyUnsupportedVersion { db ->
         assertThrows(IllegalStateException::class.java) { db.openHelper.writableDatabase }
@@ -64,13 +67,13 @@ class ProfileMigrationInstrumentedTest {
         val name = "missing-migration-${UUID.randomUUID()}.db"
         context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { sql ->
             createUsers(sql)
-            sql.version = 10
+            sql.version = 12
         }
         val db = AppDatabase.create(context, name)
         try {
             check(db)
             SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READONLY).use { sql ->
-                assertEquals(10, sql.version)
+                assertEquals(12, sql.version)
                 sql.rawQuery("SELECT password FROM users WHERE id = 42", null).use {
                     assertTrue(it.moveToFirst())
                     assertEquals("LegacyPass123", it.getString(0))
@@ -82,7 +85,7 @@ class ProfileMigrationInstrumentedTest {
         }
     }
 
-    private fun verifyUpgrade(version: Int) {
+    private fun verifyUpgrade(version: Int, hasGameResults: Boolean = false) {
         val name = "migration-v$version-${UUID.randomUUID()}.db"
         val image = File.createTempFile("migration-image-", ".png", context.filesDir)
         val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
@@ -90,7 +93,7 @@ class ProfileMigrationInstrumentedTest {
         bitmap.recycle()
         var database: AppDatabase? = null
         try {
-            createFixture(name, version, image.path)
+            createFixture(name, version, image.path, hasGameResults)
             database = AppDatabase.create(context, name)
             val db = database
             val user = requireNotNull(db.userDao().findByEmail("legacy@example.com"))
@@ -121,8 +124,9 @@ class ProfileMigrationInstrumentedTest {
                 assertEquals(if (version >= 4) "{\"simplify\":\"saved\"}" else null, qa.extrasJson)
                 assertEquals(if (version >= 4) 54321L else 0L, qa.reviewedAt)
                 assertEquals(if (version >= 7) 77 else 0, qa.reviewedSeconds)
-                assertEquals(0, qa.reviewIntervalDays)
-                assertEquals(0L, qa.reviewDueAt)
+                val hasReviewSchedule = version == 9 && !hasGameResults
+                assertEquals(if (hasReviewSchedule) 3 else 0, qa.reviewIntervalDays)
+                assertEquals(if (hasReviewSchedule) 60000L else 0L, qa.reviewDueAt)
                 assertEquals(1, db.questionAnswerDao().countDueReviews(42L, System.currentTimeMillis()))
                 if (version >= 5) {
                     assertEquals(image.path, qa.imagePath)
@@ -143,7 +147,8 @@ class ProfileMigrationInstrumentedTest {
             database = AppDatabase.create(context, name)
             assertEquals("LegacyPass123", database.userDao().getById(42L)?.password)
             assertEquals(if (version == 1) 0 else 123, database.profileDao().getByUserId(42L)?.xp)
-            assertEquals(9, database.openHelper.readableDatabase.version)
+            assertEquals(11, database.openHelper.readableDatabase.version)
+            assertEquals(if (hasGameResults) 300 else 0, database.gameResultDao().bestScore(42L, "math", true))
         } finally {
             database?.close()
             context.deleteDatabase(name)
@@ -157,7 +162,7 @@ class ProfileMigrationInstrumentedTest {
         sql.execSQL("INSERT INTO users VALUES (42, 'Legacy User', 'legacy@example.com', 'LegacyPass123')")
     }
 
-    private fun createFixture(name: String, version: Int, imagePath: String) {
+    private fun createFixture(name: String, version: Int, imagePath: String, hasGameResults: Boolean) {
         context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { sql ->
             createUsers(sql)
             if (version >= 2) {
@@ -181,12 +186,28 @@ class ProfileMigrationInstrumentedTest {
                 if (version >= 4) sql.execSQL("UPDATE question_answers SET difficulty='easy',extrasJson=?,reviewedAt=54321", arrayOf("{\"simplify\":\"saved\"}"))
                 if (version >= 5) sql.execSQL("UPDATE question_answers SET imagePath=?", arrayOf(imagePath))
                 if (version >= 7) sql.execSQL("UPDATE question_answers SET reviewedSeconds=77")
+                if (version == 9 && !hasGameResults) {
+                    sql.execSQL("ALTER TABLE question_answers ADD COLUMN reviewIntervalDays INTEGER NOT NULL DEFAULT 0")
+                    sql.execSQL("ALTER TABLE question_answers ADD COLUMN reviewDueAt INTEGER NOT NULL DEFAULT 0")
+                    sql.execSQL("UPDATE question_answers SET reviewIntervalDays=3, reviewDueAt=60000")
+                }
             }
             if (version >= 6) {
                 sql.execSQL("CREATE TABLE quiz_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, userId INTEGER NOT NULL, subject TEXT, sourceQaIds TEXT, createdAt INTEGER NOT NULL, score INTEGER NOT NULL, total INTEGER NOT NULL, completed INTEGER NOT NULL)")
                 sql.execSQL("CREATE TABLE quiz_items (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, sessionId INTEGER NOT NULL, type TEXT, prompt TEXT, optionsJson TEXT, correctAnswer TEXT, explanation TEXT, userAnswer TEXT, isCorrect INTEGER)")
                 sql.execSQL("INSERT INTO quiz_sessions VALUES (66,42,'math','[55]',123456,1,1,1)")
                 sql.execSQL("INSERT INTO quiz_items VALUES (77,66,'short','2+2','[]','4','Two pairs','4',1)")
+            }
+            if (hasGameResults) {
+                sql.execSQL("""
+                    CREATE TABLE game_results (
+                        roundId TEXT NOT NULL PRIMARY KEY, userId INTEGER NOT NULL, subject TEXT NOT NULL,
+                        timed INTEGER NOT NULL, score INTEGER NOT NULL, correctCount INTEGER NOT NULL,
+                        attempted INTEGER NOT NULL, bestCombo INTEGER NOT NULL, xpAwarded INTEGER NOT NULL,
+                        completedAt INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                sql.execSQL("INSERT INTO game_results VALUES ('legacy-round',42,'math',1,300,2,2,2,20,70000)")
             }
             sql.version = version
         }

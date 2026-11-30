@@ -47,6 +47,10 @@
             android:name=".quiz.QuizActivity"
             android:exported="false" />
         <activity
+            android:name=".game.GameActivity"
+            android:exported="false"
+            android:theme="@style/Theme.AIStudy.Game" />
+        <activity
             android:name=".playground.SpeedMathActivity"
             android:exported="false" />
         <activity

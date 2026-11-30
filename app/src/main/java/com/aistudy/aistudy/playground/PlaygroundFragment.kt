@@ -12,6 +12,7 @@ import androidx.lifecycle.lifecycleScope
 import com.aistudy.aistudy.R
 import com.aistudy.aistudy.auth.LoginActivity
 import com.aistudy.aistudy.database.AppDatabase
+import com.aistudy.aistudy.game.GameActivity
 import com.aistudy.aistudy.xp.XpRules
 import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,10 @@ class PlaygroundFragment : Fragment() {
         tvMemoryBestMoves = view.findViewById(R.id.tv_memory_best_moves)
         btnPlaySpeedMath = view.findViewById(R.id.btn_play_speed_math)
         btnPlayMemory = view.findViewById(R.id.btn_play_memory)
+
+        view.findViewById<View>(R.id.btn_game).setOnClickListener {
+            startActivity(Intent(requireContext(), GameActivity::class.java))
+        }
 
         btnPlaySpeedMath.setOnClickListener {
             val intent = Intent(requireContext(), SpeedMathActivity::class.java)
