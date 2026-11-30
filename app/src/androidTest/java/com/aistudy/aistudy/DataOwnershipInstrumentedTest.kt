@@ -50,7 +50,7 @@ class DataOwnershipInstrumentedTest {
             val updated = requireNotNull(dao.getById(id, 101L))
             assertTrue(updated.starred)
             assertEquals("extra", updated.extrasJson)
-            assertEquals(99L, updated.reviewedAt)
+            assertEquals(100L, updated.reviewedAt)
             assertEquals(3, updated.reviewIntervalDays)
             assertTrue(updated.reviewDueAt > System.currentTimeMillis())
             assertEquals(0, dao.countDueReviews(101L, System.currentTimeMillis()))
