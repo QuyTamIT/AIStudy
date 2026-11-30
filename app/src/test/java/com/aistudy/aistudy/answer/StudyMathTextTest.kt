@@ -4,6 +4,27 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class StudyMathTextTest {
+    @Test fun powersRenderInsideFinalAnswerProse() {
+        assertEquals(
+            "The solutions to the equation x² - 5x + 6 = 0 are x = 2 and x = 3.",
+            StudyMathText.format("The solutions to the equation x^2 - 5x + 6 = 0 are x = 2 and x = 3.")
+        )
+    }
+
+    @Test fun powersSupportSignedIntegersAndGrouping() {
+        assertEquals("(x + 1)¹⁰ = 10⁻³ · y⁺²", StudyMathText.format(
+            """\((x + 1)^{10} = 10^-3 \cdot y^{+2}\)"""
+        ))
+        assertEquals("x^2.5, x^2^3, x^{n+1}, x², `x^2`",
+            StudyMathText.format("x^2.5, x^2^3, x^{n+1}, x², `x^2`"))
+    }
+
+    @Test fun unsupportedDelimitedFormulaDoesNotPreventOtherMathFromRendering() {
+        val unsupported = """\(\unknown{x^2}\)"""
+        assertEquals("$unsupported and x² and sin(x)²",
+            StudyMathText.format("""$unsupported and x^2 and \(sin(x)^2\)"""))
+    }
+
     @Test fun legacyExpressionsBecomeReadableWithoutChangingGrouping() {
         assertEquals("x = (21)/(3) ⇒ x = 7", StudyMathText.format("""x = \frac{21}{3} \implies x = 7"""))
         assertEquals("(a + b)/(c - d)", StudyMathText.format("""\frac{a + b}{c - d}"""))

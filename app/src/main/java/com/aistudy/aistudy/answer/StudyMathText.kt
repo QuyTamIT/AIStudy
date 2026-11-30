@@ -8,6 +8,11 @@ internal object StudyMathText {
     private val fraction = Regex("""\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}""")
     private val command = Regex("""\\[a-zA-Z]+""")
     private val words = Regex("""\p{L}{2,}""")
+    private val exponent = Regex(
+        """((?<![\p{L}\p{N}\\^])[\p{L}\p{N}]+|[)\]}])\^(?:\{([+-]?[0-9]+)\}|([+-]?[0-9]+))(?![\p{L}\p{N}^]|\.[0-9])"""
+    )
+    private const val EXPONENT_CHARACTERS = "0123456789+-"
+    private const val SUPERSCRIPT_CHARACTERS = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻"
     private val symbols = mapOf(
         "\\implies" to "⇒", "\\Rightarrow" to "⇒", "\\times" to "×",
         "\\cdot" to "·", "\\div" to "÷", "\\pm" to "±",
@@ -32,16 +37,23 @@ internal object StudyMathText {
         }
     }
 
-    private fun formatProse(source: String): String {
-        val delimited = math.replace(source) { match ->
+    private fun formatProse(source: String): String = buildString {
+        var start = 0
+        for (match in math.findAll(source)) {
+            val before = source.substring(start, match.range.first)
+            append(readableExpression(before) ?: before)
             val expression = match.groupValues.drop(1).first { it.isNotEmpty() }
             // Currency such as "$5 and $10" is prose, not a math delimiter pair.
-            val nextIsAmount = match.value.startsWith('$') &&
+            val nextIsAmount = match.groups[2] != null &&
                 source.getOrNull(match.range.last + 1)?.isDigit() == true
-            if (nextIsAmount || words.containsMatchIn(command.replace(expression, ""))) match.value
-            else readableExpression(expression) ?: match.value
+            val looksLikeCurrencyProse = match.groups[2] != null &&
+                words.containsMatchIn(command.replace(expression, ""))
+            append(if (nextIsAmount || looksLikeCurrencyProse) match.value
+                else readableExpression(expression) ?: match.value)
+            start = match.range.last + 1
         }
-        return readableExpression(delimited) ?: delimited
+        val tail = source.substring(start)
+        append(readableExpression(tail) ?: tail)
     }
 
     private fun readableExpression(source: String): String? {
@@ -54,6 +66,15 @@ internal object StudyMathText {
         }
         text = command.replace(text) { symbols[it.value] ?: it.value }
         // Unsupported LaTeX stays intact rather than silently losing notation.
-        return text.takeUnless { command.containsMatchIn(it) }
+        if (command.containsMatchIn(text)) return null
+        return exponent.replace(text) { match ->
+            val power = match.groupValues[2].ifEmpty { match.groupValues[3] }
+            buildString {
+                append(match.groupValues[1])
+                for (digitOrSign in power) {
+                    append(SUPERSCRIPT_CHARACTERS[EXPONENT_CHARACTERS.indexOf(digitOrSign)])
+                }
+            }
+        }
     }
 }
